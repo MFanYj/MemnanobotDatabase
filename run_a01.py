@@ -133,8 +133,11 @@ async def run(args):
     from nanobot.config.loader import load_config, resolve_config_env_vars
     from nanobot.session.manager import SessionPolicy
 
-    if version("nanobot-ai") != "0.4.2":
-        raise ValueError("This runner requires the nanobot checkout in MVP commit 14d9650.")
+    installed_version = version("nanobot-ai")
+    if installed_version not in {"0.4.1", "0.4.2"}:
+        raise ValueError("Use official nanobot 0.4.1 or MVP checkout 14d9650 (0.4.2).")
+    if args.backend == "flexamem" and installed_version != "0.4.2":
+        raise ValueError("FlexAMem requires MVP checkout 14d9650 (0.4.2).")
     sessions, questions = load_case(args.data)
     if not args.config.is_file():
         raise FileNotFoundError(args.config)
@@ -145,9 +148,12 @@ async def run(args):
             raise ValueError(f"Model preset does not exist: {args.model_preset}")
         config.agents.defaults.model_preset = args.model_preset
     resolved = config.resolve_preset()
-    flex = config.agents.defaults.flex_memory
-    flex.backend = args.backend
+    flex = getattr(config.agents.defaults, "flex_memory", None)
+    if flex is not None:
+        flex.backend = args.backend
     if args.backend == "flexamem":
+        if flex is None:
+            raise ValueError("This nanobot installation has no FlexAMem backend.")
         if not args.flex_project or not args.memory_models:
             raise ValueError("Supply --flex-project and --memory-models for flexamem")
         flex.project = str(args.flex_project.resolve())
@@ -163,7 +169,8 @@ async def run(args):
     config.bind_source_path(args.out / "instance.json")
     audit = args.out / "audit.jsonl"
     append_jsonl(audit, {
-        "nanobot": version("nanobot-ai"), "model": resolved.model,
+        "nanobot": installed_version, "model": resolved.model,
+        "nanobot_source": str(Path(__import__("nanobot").__file__).resolve()),
         "history_sha256": history_hash,
         "answer_budget": args.budget, "counter": "o200k_base serialized messages and tool schemas",
         "answer_instruction": ANSWER_INSTRUCTION,
@@ -171,7 +178,12 @@ async def run(args):
         "schedule": "compact per session then Dream" if args.backend == "native" else "build per recorded turn",
     })
 
-    loop = AgentLoop.from_config(config, tool_registry=ToolRegistry())
+    loop_options = {"tool_registry": ToolRegistry()}
+    if installed_version == "0.4.2":
+        from nanobot.prompt_assembly import build_context_builder
+
+        loop_options["context_builder"] = build_context_builder(config)
+    loop = AgentLoop.from_config(config, **loop_options)
     async with Nanobot(loop, config=config) as bot:
         if args.backend == "flexamem":
             memory = loop.flex_memory
@@ -253,8 +265,8 @@ async def run(args):
                     guards.enter_context(patch.object(loop.flex_memory, "commit", AsyncMock()))
                 reply = await loop.process_direct(
                     question["question"], session_key=f'eval:answer-{question["id"]}',
-                    ephemeral=False, tools=ToolRegistry(), runtime=runtime,
-                    _session_policy=SessionPolicy(persist=True),
+                    ephemeral=args.backend == "native", tools=ToolRegistry(), runtime=runtime,
+                    _session_policy=SessionPolicy(persist=args.backend == "flexamem"),
                 )
             if cap_violations or not requests or any(req.get("provider_error") for req in requests):
                 append_jsonl(audit, {"question": question["id"], "input_over_budget": cap_violations,
