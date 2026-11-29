@@ -16,9 +16,16 @@ def read_jsonl(path):
 def append_run(lines, backend, audit, result, fields):
     request = result["requests"][-1]
     messages = request["messages"]
-    # Ignore the current question and other user-role messages for evidence checks.
-    # The answer prompt in these runs is generic, and memory is attached by the host.
-    context = "\n".join(str(m.get("content", "")) for m in messages if m.get("role") != "user")
+    # FlexAMem appends retrieved evidence to the current user message.
+    # Remove the known question only, retaining the attached evidence.
+    question = result["question"]
+    context_parts = []
+    for message in messages:
+        content = message.get("content", "")
+        if message.get("role") == "user" and isinstance(content, str):
+            content = content.removeprefix(question)
+        context_parts.append(str(content))
+    context = "\n".join(context_parts)
     observed = [field for field in fields if field in context]
     missing = [field for field in fields if field not in context]
     stats = (
@@ -40,7 +47,7 @@ def append_run(lines, backend, audit, result, fields):
     ]
 
 
-def build_report(batch):
+def build_report(batch, native_dir):
     lines = [
         "# 实验一 · 跨会话任务续接评分材料", "",
         "证据列是大小写敏感的逐字匹配。未匹配的字段可能以改写形式出现。"
@@ -62,9 +69,11 @@ def build_report(batch):
             "",
         ]
         for backend, expected_version in VERSIONS.items():
-            directory = batch / case / backend
+            directory = batch / case / (native_dir if backend == "native" else backend)
             audit = read_jsonl(directory / "audit.jsonl")[0]
             (result,) = read_jsonl(directory / "results.jsonl")
+            if backend == "native" and audit.get("answer_session_persist") is not True:
+                raise ValueError(f"{case}/{backend} 须使用已开启记忆读取的修正版重跑")
             correct_group = audit["backend"] == backend and audit["nanobot"] == expected_version
             if not correct_group or audit["history_sha256"] != digest or result["id"] != gold["id"]:
                 raise ValueError(f"{case}/{backend} 组别、历史或题目与实验设置不一致")
@@ -81,8 +90,9 @@ def build_report(batch):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("batch", type=Path)
+    parser.add_argument("--native-dir", default="native-corrected")
     args = parser.parse_args()
-    report = build_report(args.batch)
+    report = build_report(args.batch, args.native_dir)
     output = args.batch / "experiment1-review.md"
     output.write_text(report, encoding="utf-8")
     print(output.resolve())
