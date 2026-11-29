@@ -179,6 +179,7 @@ async def run(args):
         "history_sha256": history_hash,
         "answer_budget": args.budget, "counter": "o200k_base serialized messages and tool schemas",
         "answer_instruction": ANSWER_INSTRUCTION,
+        "answer_session_persist": True,
         "backend": args.backend,
         "schedule": "compact per session then Dream" if args.backend == "native" else "build per recorded turn",
     })
@@ -271,7 +272,7 @@ async def run(args):
                 reply = await loop.process_direct(
                     question["question"], session_key=f'eval:answer-{question["id"]}',
                     ephemeral=args.backend == "native", tools=ToolRegistry(), runtime=runtime,
-                    _session_policy=SessionPolicy(persist=args.backend == "flexamem"),
+                    _session_policy=SessionPolicy(persist=True),
                 )
             if cap_violations or not requests or any(req.get("provider_error") for req in requests):
                 append_jsonl(audit, {"question": question["id"], "input_over_budget": cap_violations,
