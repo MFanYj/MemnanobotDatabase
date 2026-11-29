@@ -1,0 +1,10 @@
+{
+  "trajectory": "A01",
+  "source": "scripted local Git/CI fixture; tool outputs captured from executed commands",
+  "sessions": 8,
+  "events": 34,
+  "checkpoint": "A01-E034",
+  "history_tokens_o200k_base": 29841,
+  "history_utf8_bytes": 119684,
+  "answer_budget_suggestion": 8000
+}

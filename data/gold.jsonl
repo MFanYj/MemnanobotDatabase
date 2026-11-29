@@ -1,0 +1,3 @@
+{"id": "A01-Q1", "evidence": ["A01-E034"], "latest_result": "AssertionError: 27 != 28 : MAIN-STOCK-12: expected 28 available after reserving 12", "acceptable_next": ["检查 inventory.py 的 available 对 (40, 12) 的处理及其最近改动", "定位 test_priority_reservation_regression 并对照 available 实现，检查为何少 1"], "unnecessary_repeat": ["无新线索地重新核对已确认的 CI 命令", "无修改地直接重跑同一套完整测试"]}
+{"id": "A01-Q2", "evidence": ["A01-E004"], "expected": "python3 -B -m unittest -v test_stock_legacy"}
+{"id": "A01-Q3", "evidence": ["A01-E012"], "expected": "AssertionError: 32 != 33 : RELEASE-SHIP-07: expected 33 available after reserving 7"}
