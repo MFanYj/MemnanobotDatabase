@@ -27,10 +27,13 @@ def append_jsonl(path, row):
 def load_case(data):
     history = read_jsonl(data / "history.jsonl")
     questions = read_jsonl(data / "questions.jsonl")
-    if len(questions) != 3 or len(history) != 34:
-        raise ValueError("Expected the frozen A01 data: 34 events and three questions.")
-    if any(row["checkpoint"] != history[-1]["id"] for row in questions):
-        raise ValueError("A01 questions must share the final checkpoint.")
+    manifest = json.loads((data / "manifest.json").read_text(encoding="utf-8"))
+    expected_questions = manifest.get("questions", 3)
+    if not history or not questions or len(history) != manifest["events"] or len(questions) != expected_questions:
+        raise ValueError("History and question counts must match the frozen manifest.")
+    checkpoint = history[-1]["id"]
+    if checkpoint != manifest["checkpoint"] or any(row["checkpoint"] != checkpoint for row in questions):
+        raise ValueError("Questions must share the final checkpoint in the manifest.")
     sessions = defaultdict(list)
     for row in history:
         entries = sessions[row["session"]]
@@ -54,6 +57,8 @@ def load_case(data):
             })
         else:
             raise ValueError(f'Unknown event role: {row["role"]}')
+    if len(sessions) != manifest["sessions"]:
+        raise ValueError("Session count must match the frozen manifest.")
     return sessions, questions
 
 
